@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         مساعد حجوزات سويتر
 // @namespace    https://github.com/HadiTAG7/Chrome-extantion-sweater
-// @version      1.19.0
+// @version      1.19.1
 // @description  يخفي الغسلات اللي خلصت، يرتّبها، ينبّه على المتأخرة والجديدة، يحسب وقت الغسيل، ويحدّث صفحة الحجوزات تلقائياً.
 // @homepageURL  https://github.com/HadiTAG7/Chrome-extantion-sweater
 // @icon         https://raw.githubusercontent.com/HadiTAG7/Chrome-extantion-sweater/HEAD/icons/icon48.png
@@ -216,7 +216,7 @@ window.__swxSounds = {"new":"data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAAD
   };
   const ALL_PAGES_ALERTS = true; // التنبيهات (الجديدة والملغية والمتأخرة) تشتغل وأنت في أي صفحة بالبوابة، مو بس صفحة الحجوزات
 
-  const VERSION = '1.19.0';
+  const VERSION = '1.19.1';
   const MINUTE = 60 * 1000;
   const REFRESH_RANGE = [1, 240]; // minutes the user can pick from the pill
   const REFRESH_PRESETS = [5, 10, 15, 30];
@@ -450,7 +450,7 @@ window.__swxSounds = {"new":"data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAAD
     average: (n) => `متوسط غسلات البايكر: ${n}`,
     averageTitle: ({ washes, busy, free, leave }) =>
       [
-        `الغسلات بدون الملغية: ${washes}`,
+        `الغسلات كلها (مع الملغية): ${washes}`,
         `÷ البايكرية: ${busy + free} (${busy} عندهم غسلات${free ? ` + ${free} نشط بدون غسلات` : ''})`,
         leave ? `واللي في إجازة ما انحسبوا: ${leave}` : null,
       ]
@@ -1403,13 +1403,13 @@ window.__swxSounds = {"new":"data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAAD
       .sort((a, b) => a.leave - b.leave || COLLATOR.compare(a.name, b.name));
   }
 
-  // The pill's average: the washes (cancelled ones aside) per biker working that day, those with
-  // washes and the free active ones (not those on leave). Null with nothing to divide.
-  function washAverage(summaries, idleList) {
-    if (!summaries.length) return null;
-    const washes = summaries.reduce((sum, biker) => sum + biker.done + biker.left, 0);
+  // The pill's average: all the day's washes, the cancelled ones too (the summary's count), per
+  // biker working that day, those with washes and the free active ones (not those on leave). Null
+  // with nothing to divide.
+  function washAverage(washes, summaries, idleList) {
     const free = idleList.filter((biker) => !biker.leave).length;
     const busy = summaries.length;
+    if (!washes || !(busy + free)) return null;
     const value = Math.round((washes / (busy + free)) * 10) / 10; // 2.6, or 3 for 3.0
     return { value, washes, busy, free, leave: idleList.length - free };
   }
@@ -3193,7 +3193,8 @@ window.__swxSounds = {"new":"data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAAD
     setText(p.warnText, list.join(' · '));
     idle = listCoversDay() ? idleBikers(bikers, Date.now()) : [];
     const from = param('fromDate');
-    markAverage(p, from && from === param('toDate') ? washAverage(bikers, idle) : null); // one day
+    const oneDay = from && from === param('toDate');
+    markAverage(p, oneDay ? washAverage(stats.total, bikers, idle) : null);
     renderPanel(p);
   }
 
@@ -3245,7 +3246,7 @@ window.__swxSounds = {"new":"data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAAD
     setText(p.warnText, list.join(' · '));
     bikers = view.items ? summarizeBikers(view.items, now) : [];
     idle = view.items ? idleBikers(bikers, now) : [];
-    markAverage(p, washAverage(bikers, idle));
+    markAverage(p, washAverage(counts.total, bikers, idle));
     renderPanel(p);
   }
 
